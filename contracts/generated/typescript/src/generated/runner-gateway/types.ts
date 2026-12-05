@@ -54,6 +54,7 @@ export type ServiceFeature =
   | "runtime_failure_detail"
   | "operation_background_wait"
   | "dynamic_reasoning_efforts"
+  | "extended_local_runtimes"
   | "antigravity_history"
   | "antigravity_usage_provider"
   | "pi_usage_provider"
@@ -341,7 +342,14 @@ export type OperationIdentity = OperationScope & {
   generation: PositiveInteger;
   execution_lease_id: Id;
   workspace_grant_id: Id;
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
 };
 export type OperationStart = OperationScope & {
   type: "operation.start";
@@ -361,7 +369,14 @@ export type OperationStart = OperationScope & {
   generation: PositiveInteger;
   execution_lease_id: Id;
   workspace_grant_id: Id;
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   host_access?: "trusted";
   request: RuntimeOperationRequest;
 };
@@ -388,6 +403,7 @@ export type DaemonToAgentEnvelope =
   | RunnerHello
   | RunnerHeartbeat
   | RunnerRuntimeDiagnostics
+  | RunnerExtendedRuntimeSnapshot
   | RunnerLocalModels
   | RunnerLocalModelsKit
   | RunnerLocalSpeech
@@ -438,23 +454,10 @@ export type DaemonToAgentEnvelope =
   | OperationCancelled
   | ComputerToolResult;
 /**
- * @minItems 1
- * @maxItems 4
- */
-export type RuntimeDiagnostics =
-  | [RuntimeDiagnostic]
-  | [RuntimeDiagnostic, RuntimeDiagnostic]
-  | [RuntimeDiagnostic, RuntimeDiagnostic, RuntimeDiagnostic]
-  | [
-      RuntimeDiagnostic,
-      RuntimeDiagnostic,
-      RuntimeDiagnostic,
-      RuntimeDiagnostic,
-    ];
-/**
  * @maxItems 100
  */
 export type ManagedServices = ManagedService[];
+export type RuntimeDiagnostics = RuntimeDiagnostic[];
 /**
  * A host feature the Computer has. Every other v2 behavior is part of protocol 2 itself.
  */
@@ -510,7 +513,14 @@ export type ActiveOperation = OperationScope & {
   generation: PositiveInteger;
   execution_lease_id: Id;
   workspace_grant_id: Id;
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   kind: "run.start";
   last_emitted_seq: NonNegativeInteger;
   last_acked_seq: NonNegativeInteger;
@@ -1464,7 +1474,14 @@ export interface RuntimeRegistration {
 export interface RuntimeRegistrationObservation {
   tenant_id: Id;
   owner_actor_id: Id;
-  provider_type: "codex" | "claude" | "pi" | "antigravity";
+  provider_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   status: "online" | "offline" | "unavailable";
   revision: PositiveInteger;
   capabilities: Id[];
@@ -1484,7 +1501,14 @@ export interface AgentRunnerWireIdentity {
   runner_revision: PositiveInteger;
 }
 export interface RuntimeConfig {
-  type: "codex" | "claude" | "pi" | "antigravity";
+  type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   model?: string;
   reasoning_effort?: ReasoningEffort;
 }
@@ -1585,7 +1609,14 @@ export interface ProviderPrepare {
   connection_epoch: PositiveInteger;
   agent_id: Id;
   workspace_grant_id: Id;
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   execution_context_key: ExecutionContextKey;
   runtime_instance_id: ExecutionContextKey;
   context_view_ref: ContextViewRef;
@@ -1611,7 +1642,14 @@ export interface SessionCompact {
   runner_id: Id;
   connection_epoch: PositiveInteger;
   agent_id: Id;
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   execution_context_key: ExecutionContextKey;
   instructions?: string;
   kind: "session_compact";
@@ -1629,7 +1667,14 @@ export interface ModelInvoke {
   tenant_id: Id;
   owner_actor_id: Id;
   agent_id: Id;
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   /**
    * Explicit provider model to run on this Runtime. Omitted leaves selection to the Runtime's own default; sent only to a Computer release that decodes it.
    */
@@ -1677,7 +1722,14 @@ export interface ContextRunStartRequest {
  * Identifies the superseded native session of this Context so a fresh run.start can export its local transcript (current Daemon builds write ./playground/.previous-context/<idx>.md) and inject the exported path into the turn's <system-reminder>.
  */
 export interface PreviousRuntimeSession {
-  provider_type: "codex" | "claude" | "pi" | "antigravity";
+  provider_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   session_id: string;
 }
 export interface AgentInput {
@@ -1788,7 +1840,15 @@ export interface RunnerHello {
   /**
    * @minItems 0
    */
-  runtimes: ("codex" | "claude" | "pi" | "antigravity")[];
+  runtimes: (
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode"
+  )[];
   runtime_diagnostics: RuntimeDiagnostics;
   capabilities: RunnerCapability[];
   workspace_grants: WorkspaceGrant[];
@@ -1796,14 +1856,27 @@ export interface RunnerHello {
   active_operations: ActiveOperation[];
 }
 export interface RuntimeDiagnostic {
-  type: "codex" | "claude" | "pi" | "antigravity";
+  type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   status:
     | "not_installed"
     | "authentication_required"
     | "ready"
     | "incompatible"
     | "error";
-  protocol: "app-server" | "stream-json" | "rpc" | "acp";
+  protocol:
+    | "app-server"
+    | "stream-json"
+    | "rpc"
+    | "acp"
+    | "zcode-v4-ndjson"
+    | "step-agent-sdk";
   checked_at: Timestamp;
   version?: string;
   /**
@@ -1893,6 +1966,58 @@ export interface RunnerRuntimeDiagnostics {
   runtime_diagnostics: RuntimeDiagnostics;
   /**
    * Whether this Windows Computer has a usable non-WSL Git Bash runtime for dual-shell Pi runs. Sent only when runner.welcome service_features advertises windows_git_bash.
+   */
+  windows_git_bash?: boolean;
+}
+export interface RunnerExtendedRuntimeSnapshot {
+  type: "runner.extended_runtime_snapshot";
+  protocol_version: ProtocolVersion;
+  runner_id: Id;
+  connection_epoch: PositiveInteger;
+  sent_at: Timestamp;
+  revision: PositiveInteger;
+  /**
+   * @maxItems 7
+   */
+  runtime_diagnostics:
+    | []
+    | [RuntimeDiagnostic]
+    | [RuntimeDiagnostic, RuntimeDiagnostic]
+    | [RuntimeDiagnostic, RuntimeDiagnostic, RuntimeDiagnostic]
+    | [
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+      ]
+    | [
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+      ]
+    | [
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+      ]
+    | [
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+        RuntimeDiagnostic,
+      ];
+  agent_runners: AgentRunnerSnapshot[];
+  active_operations: ActiveOperation[];
+  /**
+   * Whether this Windows Computer has a usable non-WSL Git Bash runtime for dual-shell Pi runs. Sent only when runner.welcome service_features advertises windows_git_bash, in place of the post-welcome runner.runtime_diagnostics frame.
    */
   windows_git_bash?: boolean;
 }
@@ -3611,7 +3736,14 @@ export interface RuntimeExecutionFailure {
     | "model_service_error"
     | "timeout"
     | "execution_failed";
-  runtime_type: "codex" | "claude" | "pi" | "antigravity";
+  runtime_type:
+    | "codex"
+    | "claude"
+    | "pi"
+    | "antigravity"
+    | "dsh"
+    | "zcode"
+    | "stepcode";
   runtime_version?: string;
   detail?: string;
 }

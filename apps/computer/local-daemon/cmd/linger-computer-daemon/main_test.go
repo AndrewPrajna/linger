@@ -2039,7 +2039,7 @@ func TestStartupDiscoverySplit(t *testing.T) {
 			preferred:    "pi",
 			enabled:      nil,
 			wantInitial:  []string{"pi"},
-			wantBackfill: []string{"codex", "claude", "antigravity"},
+			wantBackfill: []string{"codex", "claude", "antigravity", "dsh", "zcode", "stepcode"},
 		},
 		{
 			name:         "preferred pi with subset enabled",
@@ -2081,7 +2081,7 @@ func TestStartupDiscoverySplit(t *testing.T) {
 			preferred:    "codex",
 			enabled:      nil,
 			wantInitial:  []string{"codex"},
-			wantBackfill: []string{"claude", "pi", "antigravity"},
+			wantBackfill: []string{"claude", "pi", "antigravity", "dsh", "zcode", "stepcode"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1824,7 +1824,14 @@ export interface components {
     };
     RuntimePermissionAction: {
       /** @enum {string} */
-      runtime: "claude" | "codex" | "antigravity" | "pi";
+      runtime:
+        | "claude"
+        | "codex"
+        | "antigravity"
+        | "pi"
+        | "dsh"
+        | "zcode"
+        | "stepcode";
       /** @enum {string} */
       surface:
         | "shell"
@@ -1972,7 +1979,14 @@ export interface components {
     AgentRuntimePositiveInt64: string;
     AgentReasoningEffort: string;
     /** @enum {string} */
-    LocalRuntimeType: "codex" | "claude" | "pi" | "antigravity";
+    LocalRuntimeType:
+      | "codex"
+      | "claude"
+      | "pi"
+      | "antigravity"
+      | "dsh"
+      | "zcode"
+      | "stepcode";
     AgentRuntimeSettingsSnapshot: {
       /** @constant */
       type: "local";
@@ -2634,7 +2648,15 @@ export interface components {
       credential_generation: components["schemas"]["AgentRuntimeInt64"];
       /** Format: date-time */
       last_seen_at?: string;
-      runtimes: ("codex" | "claude" | "pi" | "antigravity")[];
+      runtimes: (
+        | "codex"
+        | "claude"
+        | "pi"
+        | "antigravity"
+        | "dsh"
+        | "zcode"
+        | "stepcode"
+      )[];
       runtime_diagnostics: {
         [key: string]: unknown;
       }[];
@@ -2669,7 +2691,15 @@ export interface components {
        * @description Accepted from older Agent Services and ignored by TeamHub.
        */
       capacity?: number;
-      runtimes: ("codex" | "claude" | "pi" | "antigravity")[];
+      runtimes: (
+        | "codex"
+        | "claude"
+        | "pi"
+        | "antigravity"
+        | "dsh"
+        | "zcode"
+        | "stepcode"
+      )[];
       runtime_diagnostics: {
         [key: string]: unknown;
       }[];
@@ -2709,7 +2739,15 @@ export interface components {
       status: "online" | "offline" | "upgrade_required";
       /** Format: date-time */
       seen_at: string;
-      runtimes?: ("codex" | "claude" | "pi" | "antigravity")[];
+      runtimes?: (
+        | "codex"
+        | "claude"
+        | "pi"
+        | "antigravity"
+        | "dsh"
+        | "zcode"
+        | "stepcode"
+      )[];
       runtime_diagnostics?: {
         [key: string]: unknown;
       }[];

@@ -3175,7 +3175,10 @@ const (
 	LocalRuntimeTypeAntigravity LocalRuntimeType = "antigravity"
 	LocalRuntimeTypeClaude      LocalRuntimeType = "claude"
 	LocalRuntimeTypeCodex       LocalRuntimeType = "codex"
+	LocalRuntimeTypeDsh         LocalRuntimeType = "dsh"
 	LocalRuntimeTypePi          LocalRuntimeType = "pi"
+	LocalRuntimeTypeStepcode    LocalRuntimeType = "stepcode"
+	LocalRuntimeTypeZcode       LocalRuntimeType = "zcode"
 )
 
 // Valid indicates whether the value is a known member of the LocalRuntimeType enum.
@@ -3187,7 +3190,13 @@ func (e LocalRuntimeType) Valid() bool {
 		return true
 	case LocalRuntimeTypeCodex:
 		return true
+	case LocalRuntimeTypeDsh:
+		return true
 	case LocalRuntimeTypePi:
+		return true
+	case LocalRuntimeTypeStepcode:
+		return true
+	case LocalRuntimeTypeZcode:
 		return true
 	default:
 		return false

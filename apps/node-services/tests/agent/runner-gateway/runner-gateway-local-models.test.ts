@@ -4,6 +4,7 @@ import type {
   LocalModelsSnapshot,
   RuntimeDiagnostic,
   RuntimeDiagnostics,
+  RunnerHello,
 } from "@linger/wire-contracts/runner-gateway/types";
 import { parseDaemonToAgentEnvelope } from "@linger/wire-contracts/runner-gateway/validator";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +28,7 @@ import {
 } from "../test-support/local-computer-registry.js";
 import { createTestRunnerGateway } from "../test-support/runner-gateway.js";
 import { runtimeDiagnostics } from "./runtime-diagnostics-fixture.js";
+import { completeExtendedRuntimeSnapshot } from "./runner-gateway-fixtures.js";
 import {
   CURRENT_RUNNER_CAPABILITIES,
   currentRunnerIdentity,
@@ -112,6 +114,23 @@ const connect = async (
   });
   const sent: AgentToDaemonEnvelope[] = [];
   const close = vi.fn();
+  const value: RunnerHello = {
+    type: "runner.hello",
+    platform: "linux",
+    protocol_version: "2",
+    daemon_version: daemonVersion,
+    ...currentRunnerIdentity(),
+    capabilities: [...CURRENT_RUNNER_CAPABILITIES],
+    runner_id: target.computerId,
+    display_name: "Studio",
+    connection_nonce: "nonce-1",
+    sent_at: new Date().toISOString(),
+    runtimes: ["codex"],
+    runtime_diagnostics: runtimeDiagnostics(),
+    workspace_grants: [],
+    agent_runners: [],
+    active_operations: [],
+  };
   const connection = await gateway.acceptConnection(
     {
       runnerId: target.computerId,
@@ -120,23 +139,7 @@ const connect = async (
         { tenantId: target.tenantId, ownerActorId: target.ownerActorId },
       ],
     },
-    {
-      type: "runner.hello",
-      platform: "linux",
-      protocol_version: "2",
-      daemon_version: daemonVersion,
-      ...currentRunnerIdentity(),
-      capabilities: [...CURRENT_RUNNER_CAPABILITIES],
-      runner_id: target.computerId,
-      display_name: "Studio",
-      connection_nonce: "nonce-1",
-      sent_at: new Date().toISOString(),
-      runtimes: ["codex"],
-      runtime_diagnostics: runtimeDiagnostics(),
-      workspace_grants: [],
-      agent_runners: [],
-      active_operations: [],
-    },
+    value,
     {
       send: vi.fn(async (envelope: AgentToDaemonEnvelope) => {
         sent.push(envelope);
@@ -144,6 +147,7 @@ const connect = async (
       close,
     },
   );
+  await completeExtendedRuntimeSnapshot(connection, sent, value);
   connections.push(connection);
   const report = (revision: number, toolVersion = `v${revision}`) =>
     connection.receive({
@@ -220,6 +224,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -257,6 +262,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -293,6 +299,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -329,6 +336,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -364,6 +372,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -399,6 +408,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -434,6 +444,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -468,6 +479,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -501,6 +513,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -534,6 +547,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -566,6 +580,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -598,6 +613,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -629,6 +645,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -660,6 +677,7 @@ describe("Runner Gateway local models", () => {
         "runtime_failure_detail",
         "operation_background_wait",
         "dynamic_reasoning_efforts",
+        "extended_local_runtimes",
         "antigravity_history",
         "antigravity_usage_provider",
         "pi_usage_provider",
@@ -1092,7 +1110,12 @@ describe("runner.local_models concurrency probing and ModelQueue wiring", () => 
             ],
           }
         : diagnostic;
-    return [withPiModel(d0), withPiModel(d1), withPiModel(d2), withPiModel(d3)];
+    return [
+      withPiModel(d0!),
+      withPiModel(d1!),
+      withPiModel(d2!),
+      withPiModel(d3!),
+    ];
   };
 
   const connectWithPi = async (daemonVersion = "0.64.0") => {
@@ -1613,7 +1636,7 @@ describe("runner.local_models concurrency probing and ModelQueue wiring", () => 
         type: "runner.hello",
         platform: "linux",
         protocol_version: "2",
-        daemon_version: "dev",
+        daemon_version: "0.76.0",
         ...currentRunnerIdentity(),
         capabilities: [...CURRENT_RUNNER_CAPABILITIES],
         runner_id: target.computerId,
@@ -1636,7 +1659,7 @@ describe("runner.local_models concurrency probing and ModelQueue wiring", () => 
                   ],
                 }
               : entry,
-        ) as unknown as RuntimeDiagnostics,
+        ),
         workspace_grants: [
           {
             grant_id: "grant-owner",
@@ -2098,7 +2121,7 @@ describe("runner.local_models concurrency probing and ModelQueue wiring", () => 
         type: "runner.hello",
         platform: "linux",
         protocol_version: "2",
-        daemon_version: "dev",
+        daemon_version: "0.76.0",
         ...currentRunnerIdentity(),
         capabilities: [...CURRENT_RUNNER_CAPABILITIES],
         runner_id: target.computerId,

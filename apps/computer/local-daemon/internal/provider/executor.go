@@ -404,6 +404,13 @@ func (e Executor) Start(ctx context.Context, spec OperationSpec, emit EmitFunc) 
 		newBackend = native.Open
 	}
 	environment := cloneEnvironment(spec.Environment)
+	if spec.Provider == "dsh" {
+		var err error
+		environment, err = prepareDSHLauncherEnvironment(environment, spec.ExecutablePath, spec.TeamHubCLIBin)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	var operationTemp *localworkspace.OperationTemp
 	if e.TempBase != "" {
@@ -494,6 +501,19 @@ func (e Executor) Start(ctx context.Context, spec OperationSpec, emit EmitFunc) 
 			return nil, antigravityErr
 		}
 		runtimeHome = antigravityHome
+	}
+	if e.RuntimeHomeRoot != "" && (spec.Provider == "dsh" || spec.Provider == "zcode" || spec.Provider == "stepcode") {
+		isolatedHome, homeErr := localworkspace.PrepareIsolatedRuntimeHome(ctx, e.RuntimeHomeRoot, localworkspace.RuntimeHomeIdentity{
+			TenantID: spec.TenantID, OwnerActorID: spec.OwnerActorID, AgentID: spec.AgentID,
+			ScopeID: spec.ScopeID, ProviderType: spec.Provider,
+		})
+		if homeErr != nil {
+			if operationTemp != nil {
+				_ = operationTemp.Close()
+			}
+			return nil, homeErr
+		}
+		runtimeHome = isolatedHome
 	}
 	var codexConfigArgs []string
 	var codexConfigDigest string
@@ -619,7 +639,7 @@ func (e Executor) Start(ctx context.Context, spec OperationSpec, emit EmitFunc) 
 		// hooks, but only a Context with Room questions posts Codex's native
 		// questions.
 		var questions *native.HumanInteractionBridge
-		if spec.HumanInteractions {
+		if spec.PostsRoomQuestions() {
 			questions = bridge
 		}
 		var reviewer *permission.Reviewer
@@ -704,6 +724,8 @@ func (e Executor) Start(ctx context.Context, spec OperationSpec, emit EmitFunc) 
 				// is authored here so it is safe to publish.
 				failureCode = "authentication_required"
 				publicDetail = err.Error()
+			} else if code := native.StartErrorCode(err); code != "" {
+				failureCode = code
 			}
 			finish(Result{Status: "failed", FailureCode: failureCode, Error: err.Error(), PublicDetail: publicDetail})
 			return
@@ -713,7 +735,7 @@ func (e Executor) Start(ctx context.Context, spec OperationSpec, emit EmitFunc) 
 		execution.mu.Unlock()
 		close(execution.ready)
 		var executionFailure string
-		if spec.OperationKind == "run.start" && spec.Provider != "codex" && spec.Provider != "claude" && spec.Provider != "pi" && spec.Provider != "antigravity" {
+		if spec.OperationKind == "run.start" && spec.Provider != "codex" && spec.Provider != "claude" && spec.Provider != "pi" && spec.Provider != "antigravity" && spec.Provider != "dsh" && spec.Provider != "zcode" && spec.Provider != "stepcode" {
 			payload, marshalErr := json.Marshal(map[string]any{
 				"type": "run.started", "turn_id": stableEventID("turn", spec.TaskID),
 			})
@@ -728,6 +750,7 @@ func (e Executor) Start(ctx context.Context, spec OperationSpec, emit EmitFunc) 
 		emittedResponseText := false
 		projection := eventProjection{
 			operationID:            spec.TaskID,
+			provider:               spec.Provider,
 			canYield:               spec.OperationKind == "run.start",
 			supportsBackgroundWait: spec.SupportsBackgroundWait,
 		}
@@ -872,14 +895,15 @@ func thinkingTitle(title string) string {
 }
 
 func normalizeMessage(message native.Event, operationID string) any {
+	return normalizeMessageForProvider(message, operationID, "")
+}
+
+func normalizeMessageForProvider(message native.Event, operationID, provider string) any {
 	messageID := message.ID
 	if messageID == "" {
 		messageID = stableEventID("message", operationID)
 	}
-	callID := message.InvocationID
-	if callID == "" {
-		callID = stableEventID("call", operationID+"\x00"+message.ToolName+"\x00"+message.Body)
-	}
+	callID := runnerCallID(operationID, message)
 	// The Runner Gateway caps a tool name at 200 characters and fails the
 	// Operation on a longer one; a Runtime may name a tool by its arguments.
 	toolName := clip(message.ToolName, 200)
@@ -917,7 +941,13 @@ func normalizeMessage(message native.Event, operationID string) any {
 				event["dispatched_at_unix_ms"] = message.SentAt.UnixMilli()
 			}
 			if message.SessionID != "" {
-				event["session"] = map[string]any{"threadId": message.SessionID}
+				if provider == "dsh" || provider == "zcode" || provider == "stepcode" {
+					event["session"] = map[string]any{
+						"provider": provider, "sessionId": message.SessionID, "lingerMaterialized": true,
+					}
+				} else {
+					event["session"] = map[string]any{"threadId": message.SessionID}
+				}
 			}
 			return event
 		}
@@ -933,6 +963,36 @@ func normalizeMessage(message native.Event, operationID string) any {
 		}
 		return event
 	}
+}
+
+func runnerCallID(operationID string, message native.Event) string {
+	if validRunnerID(message.InvocationID) {
+		return message.InvocationID
+	}
+	identity := message.InvocationID
+	if identity == "" {
+		identity = message.ToolName + "\x00" + message.Body
+	}
+	return stableEventID("call", operationID+"\x00"+identity)
+}
+
+// validRunnerID matches the Runner Gateway Id grammar. Native ACP tool ids are
+// opaque and may contain characters or lengths the Gateway cannot carry.
+func validRunnerID(value string) bool {
+	if len(value) == 0 || len(value) > 128 {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		char := value[index]
+		alphanumeric := char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9'
+		if index == 0 && !alphanumeric {
+			return false
+		}
+		if !alphanumeric && char != '.' && char != '_' && char != ':' && char != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func stableEventID(prefix, value string) string {
@@ -1023,7 +1083,14 @@ func (spec OperationSpec) ReviewsPermissions() bool {
 }
 
 // UsesStopHook reports whether this Operation asks Agent Service before a
-// Runtime finishes its turn.
+// Runtime finishes a turn.
 func (spec OperationSpec) UsesStopHook() bool {
 	return spec.StopHook && spec.OperationKind == "run.start"
+}
+
+// PostsRoomQuestions reports whether this Operation may post the Runtime's
+// own question to its Room. TeamHub's question card speaks Codex's native
+// question format only; the other Runtimes decline their questions.
+func (spec OperationSpec) PostsRoomQuestions() bool {
+	return spec.HumanInteractions && spec.OperationKind == "run.start" && spec.Provider == "codex"
 }

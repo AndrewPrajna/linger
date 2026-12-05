@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"os/exec"
-	"slices"
 
 	"github.com/simplexai-labs/linger/apps/computer/local-daemon/internal/computerconfig"
 	"github.com/simplexai-labs/linger/apps/computer/local-daemon/internal/process"
+	"github.com/simplexai-labs/linger/apps/computer/local-daemon/internal/provider/native"
 )
 
 // executeRuntimeLogin opens a Runtime on this terminal so the user can sign in
@@ -47,8 +47,12 @@ func (c *cli) executeRuntimeLogin(ctx context.Context, parsed command) (int, err
 		version = " (" + check.diagnostic.Version + ")"
 	}
 	c.out("Opening " + name + version + ". Sign in, then exit to return here.\n")
-	cmd := exec.Command(check.diagnostic.ExecutablePath)
-	cmd.Env = environmentList(computerconfig.RuntimeEnvironment(request.environment, ""))
+	invocation, err := native.RuntimeLoginInvocation(parsed.runtime, check.diagnostic.ExecutablePath, computerconfig.RuntimeEnvironment(request.environment, ""))
+	if err != nil {
+		return 0, wrapError(categoryInternal, "Unable to launch "+name+": "+err.Error(), err)
+	}
+	cmd := exec.Command(invocation.Program, invocation.Leading...)
+	cmd.Env = append([]string(nil), invocation.Env...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.deps.stdin, c.deps.stdout, c.deps.stderr
 	process.PrepareForeground(cmd)
 	code, err := c.deps.runInteractive(cmd)
@@ -94,17 +98,6 @@ func (c *cli) runtimeRequest(parsed command) (runtimeRequest, error) {
 		tempBase = validatedProbeTempBase(config.stateDirectory)
 	}
 	return runtimeRequest{configuredPaths: configuredPaths, environment: environment, tempBase: tempBase}, nil
-}
-
-// environmentList renders a Runtime environment for exec.Cmd, sorted so a
-// failing launch shows the same variables in the same order every time.
-func environmentList(environment map[string]string) []string {
-	entries := make([]string, 0, len(environment))
-	for key, value := range environment {
-		entries = append(entries, key+"="+value)
-	}
-	slices.Sort(entries)
-	return entries
 }
 
 // runRuntimeInteractive runs a Runtime on the CLI's own terminal and returns
