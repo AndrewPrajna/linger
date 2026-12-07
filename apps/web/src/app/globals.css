@@ -1727,7 +1727,7 @@ a[href][aria-disabled="true"],
     font-size: 14px;
     font-weight: 500;
     text-transform: uppercase;
-    color: rgb(0 0 0 / 40%);
+    color: hsl(var(--town-foreground) / 40%);
   }
   :root[data-desktop-shell]
     .room-secondary-navigation-list
@@ -1735,7 +1735,7 @@ a[href][aria-disabled="true"],
     > div
     > h2
     > button:hover {
-    color: rgb(0 0 0 / 60%);
+    color: hsl(var(--town-foreground) / 60%);
   }
   :root[data-desktop-shell]
     .room-secondary-navigation-list
@@ -2609,7 +2609,7 @@ a[href][aria-disabled="true"],
   .room-message-bubble
   .message-markdown
   :is(:not(pre) > code, pre) {
-  background: hsl(0 0% 100% / 0.14);
+  background: color-mix(in srgb, var(--chat-own-bubble-text) 14%, transparent);
   color: inherit;
 }
 
@@ -2720,7 +2720,7 @@ a[href][aria-disabled="true"],
 
 .message-composer-send {
   background: var(--composer-send);
-  color: #fff;
+  color: var(--app-action-foreground);
 }
 
 .message-composer-send:hover {
@@ -5872,7 +5872,7 @@ button.question-choice:focus-visible {
   padding: 5px 9px;
   border-radius: var(--radius-md);
   background: var(--app-ink);
-  color: #fdfdfc;
+  color: var(--app-canvas);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;

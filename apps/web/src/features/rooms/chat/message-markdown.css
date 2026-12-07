@@ -215,13 +215,13 @@
 .room-message-card[data-current-actor="true"]
   .room-message-bubble
   .message-code-copy {
-  color: rgb(255 255 255 / 72%);
+  color: color-mix(in srgb, var(--chat-own-bubble-text) 72%, transparent);
 }
 
 .room-message-card[data-current-actor="true"]
   .room-message-bubble
   .message-code-copy:hover {
-  background: rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, var(--chat-own-bubble-text) 14%, transparent);
   color: inherit;
 }
 
