@@ -5,6 +5,13 @@ import lockfile from "proper-lockfile";
 
 import { isNodeError } from "@linger/service-kit";
 
+export class UnsafeDirectoryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnsafeDirectoryError";
+  }
+}
+
 const ownership = new AsyncLocalStorage<{ error?: Error }>();
 
 /** Fence publication if a heartbeat discovers that another process owns the lock. */
@@ -26,12 +33,12 @@ export async function canonicalRealDirectory(
 ): Promise<string> {
   const metadata = await fs.lstat(candidate);
   if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
-    throw new Error(errorMessage);
+    throw new UnsafeDirectoryError(errorMessage);
   }
   try {
     // Some Windows reparse points report isSymbolicLink=false.
     await fs.readlink(candidate);
-    throw new Error(errorMessage);
+    throw new UnsafeDirectoryError(errorMessage);
   } catch (error) {
     if (!isNodeError(error, "EINVAL")) throw error;
   }
@@ -42,7 +49,7 @@ export async function canonicalRealDirectory(
   if (
     comparablePath(path.dirname(canonical)) !== comparablePath(canonicalParent)
   ) {
-    throw new Error(errorMessage);
+    throw new UnsafeDirectoryError(errorMessage);
   }
   return canonical;
 }

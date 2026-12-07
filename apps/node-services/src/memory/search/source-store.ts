@@ -1,6 +1,7 @@
 import {
   assertDirectoryLock,
   canonicalRealDirectory,
+  UnsafeDirectoryError,
   withDirectoryLock,
 } from "../filesystem-lock.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -1022,7 +1023,9 @@ async function validateReadDirectory(
     await canonicalRealDirectory(candidate, "Unsafe source read directory");
     return "ok";
   } catch (error) {
-    return isMissing(error) ? "missing" : "unsafe";
+    if (error instanceof UnsafeDirectoryError) return "unsafe";
+    if (isMissing(error)) return "missing";
+    throw error;
   }
 }
 

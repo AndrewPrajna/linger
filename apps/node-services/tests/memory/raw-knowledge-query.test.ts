@@ -1246,6 +1246,37 @@ describe("Raw Chunk search with PG Raw BM25 fallback", () => {
     expect(await readRawSource(f.workspace, source)).toBeUndefined();
   });
 
+  it("rethrows non-missing filesystem errors while reading workspace text", async () => {
+    const f = await fixture();
+    vi.spyOn(fs, "lstat").mockRejectedValue(
+      Object.assign(new Error("permission denied"), { code: "EACCES" }),
+    );
+    await expect(readWorkspaceText(f.workspace, f.anchorPath)).rejects.toThrow(
+      "permission denied",
+    );
+  });
+
+  it("rethrows non-missing filesystem errors while listing Raw manifests", async () => {
+    const f = await fixture();
+    vi.spyOn(fs, "lstat").mockRejectedValue(
+      Object.assign(new Error("permission denied"), { code: "EACCES" }),
+    );
+    await expect(listRawSources(f.workspace, identity)).rejects.toThrow(
+      "permission denied",
+    );
+  });
+
+  it("rethrows non-missing filesystem errors while reading a Raw manifest", async () => {
+    const f = await fixture();
+    const source = (await listRawSources(f.workspace, identity))[0]!;
+    vi.spyOn(fs, "lstat").mockRejectedValue(
+      Object.assign(new Error("permission denied"), { code: "EACCES" }),
+    );
+    await expect(readRawSource(f.workspace, source)).rejects.toThrow(
+      "permission denied",
+    );
+  });
+
   it("reuses identical snapshot identity and refuses a changed snapshot through an old evidence ID", async () => {
     const f = await fixture();
     const first = (await queryPersonalKnowledge(f.root, request("Cobalt")))
