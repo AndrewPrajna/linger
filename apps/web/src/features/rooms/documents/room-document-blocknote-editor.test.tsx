@@ -52,6 +52,10 @@ describe("RoomDocumentBlockNoteEditor", () => {
         expect(editorRef.current?.domElement).toBeTruthy();
       });
       const blockNoteRoot = view.container.querySelector(".bn-root");
+      expect(blockNoteRoot).toHaveClass(
+        "bn-mantine",
+        "room-document-blocknote__view",
+      );
       expect(blockNoteRoot).toHaveAttribute("data-color-scheme", "light");
       act(() => setTheme("dark"));
       expect(blockNoteRoot).toHaveAttribute("data-color-scheme", "dark");

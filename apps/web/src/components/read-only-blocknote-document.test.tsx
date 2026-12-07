@@ -142,6 +142,10 @@ describe("ReadOnlyBlockNoteDocument", () => {
       />,
     );
     const root = view.container.querySelector(".bn-root");
+    expect(root).toHaveClass(
+      "bn-mantine",
+      "read-only-blocknote-document__view",
+    );
     expect(root).toHaveAttribute("data-color-scheme", "light");
     act(() => setTheme("dark"));
     expect(root).toHaveAttribute("data-color-scheme", "dark");
