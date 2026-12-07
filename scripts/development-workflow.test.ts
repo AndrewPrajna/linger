@@ -184,6 +184,16 @@ describe("active product development commands", () => {
     ).toHaveLength(2);
   });
 
+  it("does not inject a machine-specific Go module proxy into images", async () => {
+    for (const file of [
+      "apps/node-services/Dockerfile",
+      "apps/teamhub/Dockerfile",
+    ]) {
+      const dockerfile = await readRepositoryFile(file);
+      expect(dockerfile, file).not.toMatch(/GOPROXY|goproxy\.cn/u);
+    }
+  });
+
   it("pins the Node runtime across local development and images", async () => {
     const version = (await readRepositoryFile(".node-version")).trim();
     const packageJson = JSON.parse(
