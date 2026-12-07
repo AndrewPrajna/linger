@@ -155,8 +155,11 @@ changed`, and each client reconnects with a fresh token. The Runtime counts
   Document reopens from its saved body in the same process.
 - Before failed-queue release, capture a JSON file under
   `<AGENT_HOME>/document-runtime/failure-evidence`.
-  Startup creates a `0700` directory. Files use `0600` and are named
-  `<document_id>-<failure_at_iso>.json`. A directory-wide 256 MiB budget evicts oldest files first.
+  Startup requests `0700` for the directory and files use `0600`; POSIX hosts
+  verify that the directory's group/other bits are clear, while Windows relies
+  on ACLs because `chmod` does not enforce POSIX privacy bits there. Files are
+  named `<document_id>-<failure_at_iso with colons replaced by hyphens>.json`.
+  A directory-wide 256 MiB budget evicts oldest files first.
 - Fields: `document_id`, `failure_code`, `failure_at`, `released_at`, complete
   `head` (`DocumentDurableHead`), `pending`, `pending_bytes`,
   `runtime_instance_id`. Each pending entry has `kind`, `actor_id`,

@@ -1,4 +1,8 @@
-import { assertDirectoryLock, withDirectoryLock } from "../filesystem-lock.js";
+import {
+  assertDirectoryLock,
+  canonicalRealDirectory,
+  withDirectoryLock,
+} from "../filesystem-lock.js";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, type Dirent } from "node:fs";
 import fs from "node:fs/promises";
@@ -131,13 +135,15 @@ export async function readWorkspaceText(
     return undefined;
   try {
     let current = workspaceRoot;
-    for (const part of ["", ...parts]) {
+    for (const part of ["", ...parts.slice(0, -1)]) {
       if (part) current = path.join(current, part);
-      const stat = await fs.lstat(current);
-      if (stat.isSymbolicLink()) return undefined;
+      if ((await validateReadDirectory(current)) !== "ok") return undefined;
     }
+    const target = path.join(current, parts.at(-1)!);
+    const stat = await fs.lstat(target);
+    if (!stat.isFile() || stat.isSymbolicLink()) return undefined;
     const file = await fs.open(
-      current,
+      target,
       constants.O_RDONLY | constants.O_NOFOLLOW,
     );
     try {
@@ -876,17 +882,15 @@ async function readRawManifest(
     let current = workspaceRoot;
     // Distinguish a missing manifest from unsafe paths, malformed data or a
     // broken publication (fail closed).
-    const parts = ["", ...directory.split("/"), "manifest.json"];
-    for (const [index, part] of parts.entries()) {
+    for (const part of ["", ...directory.split("/")]) {
       if (part) current = path.join(current, part);
-      const stat = await fs.lstat(current);
-      if (
-        stat.isSymbolicLink() ||
-        (index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())
-      ) {
-        return { present: true };
-      }
+      const status = await validateReadDirectory(current);
+      if (status === "missing") return { present: false };
+      if (status !== "ok") return { present: true };
     }
+    const manifestPath = path.join(current, "manifest.json");
+    const stat = await fs.lstat(manifestPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) return { present: true };
     const text = await readWorkspaceText(
       workspaceRoot,
       `${directory}/manifest.json`,
@@ -909,8 +913,7 @@ async function safeDirectoryEntries(
     let current = workspaceRoot;
     for (const part of ["", ...directory.split("/")]) {
       if (part) current = path.join(current, part);
-      const stat = await fs.lstat(current);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) return [];
+      if ((await validateReadDirectory(current)) !== "ok") return [];
     }
     return (await fs.readdir(current, { withFileTypes: true })).sort(
       (left, right) => left.name.localeCompare(right.name),
@@ -982,8 +985,7 @@ async function ensureSafeDirectory(
     relative.split("/").some((part) => !part || part === "." || part === "..")
   )
     throw new Error("Invalid source directory");
-  if ((await fs.lstat(root)).isSymbolicLink())
-    throw new Error("Unsafe source workspace");
+  await canonicalRealDirectory(root, "Unsafe source workspace");
   let current = root;
   for (const part of relative.split("/")) {
     current = path.join(current, part);
@@ -995,9 +997,7 @@ async function ensureSafeDirectory(
       )
         throw error;
     }
-    const stat = await fs.lstat(current);
-    if (!stat.isDirectory() || stat.isSymbolicLink())
-      throw new Error("Unsafe source directory");
+    await canonicalRealDirectory(current, "Unsafe source directory");
   }
 }
 
@@ -1012,6 +1012,17 @@ async function atomicWrite(target: string, content: string): Promise<void> {
     await fs.unlink(temporary).catch((error: unknown) => {
       if (!isMissing(error)) throw error;
     });
+  }
+}
+
+async function validateReadDirectory(
+  candidate: string,
+): Promise<"ok" | "missing" | "unsafe"> {
+  try {
+    await canonicalRealDirectory(candidate, "Unsafe source read directory");
+    return "ok";
+  } catch (error) {
+    return isMissing(error) ? "missing" : "unsafe";
   }
 }
 

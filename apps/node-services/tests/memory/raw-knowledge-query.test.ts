@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -29,6 +30,7 @@ import { chunkSource } from "../../src/memory/search/chunks.js";
 import { resolveSearchRawSources } from "../../src/memory/search/raw-query.js";
 
 import { RawDatabaseFixture } from "./raw-database-fixture.js";
+import { symlinkDirectory } from "./symlink-directory.js";
 /** The text an entry shows: its body, else its snippet. */
 const shown = (entry: { content?: string; snippet?: string }) =>
   entry.content ?? entry.snippet ?? "";
@@ -205,6 +207,25 @@ async function fixture() {
   };
   await storeSessionSource(root, collection);
   return { root, workspace, anchorPath, targetPath, collection };
+}
+
+function mockWindowsReparsePoint(directory: string) {
+  const resolved = path.resolve(directory);
+  const lstat = fs.lstat.bind(fs);
+  const readlink = fs.readlink.bind(fs);
+  vi.spyOn(fs, "lstat").mockImplementation(async (candidate) => {
+    if (path.resolve(String(candidate)) === resolved) {
+      return {
+        isDirectory: () => true,
+        isSymbolicLink: () => false,
+      } as Stats;
+    }
+    return lstat(candidate);
+  });
+  vi.spyOn(fs, "readlink").mockImplementation(async (candidate) => {
+    if (path.resolve(String(candidate)) === resolved) return "reparse-target";
+    return readlink(candidate);
+  });
 }
 
 function rawDirectory(workspace: string, date = "2026-09-15", room = "room_1") {
@@ -1029,7 +1050,7 @@ describe("Raw Chunk search with PG Raw BM25 fallback", () => {
     expect(await fs.readdir(rawDirectory(f.workspace))).toHaveLength(2);
   });
 
-  it("rejects invalid business dates, misplaced manifests and symlinked date directories", async () => {
+  it("rejects invalid business dates, misplaced manifests and symlinked date directories", async (ctx) => {
     const f = await fixture();
     for (const date of ["2026-02-30", "2026/09/15", "../../outside"]) {
       const collection = structuredClone(f.collection);
@@ -1049,7 +1070,7 @@ describe("Raw Chunk search with PG Raw BM25 fallback", () => {
     const year = path.join(f.workspace, "memory-state/raw/2026");
     const outside = path.join(f.root, "outside-year");
     await fs.rename(year, outside);
-    await fs.symlink(outside, year);
+    if (!(await symlinkDirectory(outside, year, ctx))) return;
     expect(await listRawSources(f.workspace, identity)).toEqual([]);
     await expect(storeSessionSource(f.root, f.collection)).rejects.toThrow(
       "Unsafe source directory",
@@ -1057,6 +1078,25 @@ describe("Raw Chunk search with PG Raw BM25 fallback", () => {
     expect(await fs.readdir(path.join(outside, "09/15/room_1"))).toHaveLength(
       2,
     );
+  });
+
+  it("allows Raw source writes beneath a symlinked data-root ancestor", async (ctx) => {
+    const f = await fixture();
+    const realRoot = path.join(f.root, "real-data");
+    const aliasRoot = path.join(f.root, "alias-data");
+    await fs.mkdir(realRoot);
+    if (!(await symlinkDirectory(realRoot, aliasRoot, ctx))) return;
+    const aliasAnchor = path.join(aliasRoot, identity.agent_id, f.anchorPath);
+    await fs.mkdir(path.dirname(aliasAnchor), { recursive: true });
+    await fs.copyFile(path.join(f.workspace, f.anchorPath), aliasAnchor);
+
+    await stageSessionSource(aliasRoot, structuredClone(f.collection));
+
+    const sources = await listRawSourcesForAgent(
+      path.join(aliasRoot, identity.agent_id),
+      identity.agent_id,
+    );
+    expect(sources).toHaveLength(1);
   });
 
   it("finds raw-only facts with zero graph keyword hits and reads exact chunks", async () => {
@@ -1152,13 +1192,15 @@ describe("Raw Chunk search with PG Raw BM25 fallback", () => {
 
   it("rejects path traversal and symlinks instead of following them", async () => {
     const f = await fixture();
-    await fs.symlink(
-      f.targetPath,
-      path.join(f.workspace, "memory-state/linked.md"),
-    );
-    expect(
-      await readWorkspaceText(f.workspace, "memory-state/linked.md"),
-    ).toBeUndefined();
+    if (process.platform !== "win32") {
+      await fs.symlink(
+        f.targetPath,
+        path.join(f.workspace, "memory-state/linked.md"),
+      );
+      expect(
+        await readWorkspaceText(f.workspace, "memory-state/linked.md"),
+      ).toBeUndefined();
+    }
     expect(
       await readWorkspaceText(
         f.workspace,
@@ -1172,12 +1214,36 @@ describe("Raw Chunk search with PG Raw BM25 fallback", () => {
       `${source.contentHash}.md`,
     );
     await fs.unlink(rawPath);
-    await fs.symlink(f.targetPath, rawPath);
+    if (process.platform !== "win32") {
+      await fs.symlink(f.targetPath, rawPath);
+    }
     expect(
       (await queryPersonalKnowledge(f.root, request("Cobalt"))).items.some(
         (item) => shown(item).includes("37.5"),
       ),
     ).toBe(true);
+  });
+
+  it("rejects a Windows reparse point while reading workspace text", async () => {
+    const f = await fixture();
+    mockWindowsReparsePoint(
+      path.join(f.workspace, "memory-state/evidence/2026-09-15/sessions"),
+    );
+    expect(await readWorkspaceText(f.workspace, f.anchorPath)).toBeUndefined();
+  });
+
+  it("rejects Windows reparse points while listing Raw manifests", async () => {
+    const f = await fixture();
+    expect(await listRawSources(f.workspace, identity)).toHaveLength(1);
+    mockWindowsReparsePoint(path.join(f.workspace, "memory-state/raw/2026"));
+    expect(await listRawSources(f.workspace, identity)).toEqual([]);
+  });
+
+  it("rejects a Windows reparse point while reading a Raw manifest", async () => {
+    const f = await fixture();
+    const source = (await listRawSources(f.workspace, identity))[0]!;
+    mockWindowsReparsePoint(rawDirectory(f.workspace));
+    expect(await readRawSource(f.workspace, source)).toBeUndefined();
   });
 
   it("reuses identical snapshot identity and refuses a changed snapshot through an old evidence ID", async () => {

@@ -1,14 +1,21 @@
 import { once } from "node:events";
 import { execFile, spawn } from "node:child_process";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
-import { withDirectoryLock } from "../../src/memory/filesystem-lock.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  canonicalRealDirectory,
+  withDirectoryLock,
+} from "../../src/memory/filesystem-lock.js";
+
+import { symlinkDirectory } from "./symlink-directory.js";
 
 const roots: string[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(
     roots
       .splice(0)
@@ -106,25 +113,99 @@ describe("Wiki filesystem writer lock", () => {
     }
   });
 
+  it("allows a write root beneath a symlinked ancestor", async (ctx) => {
+    const root = await fixture();
+    const realParent = path.join(root, "real");
+    const linkedParent = path.join(root, "linked");
+    const target = path.join(linkedParent, "workspace");
+    await fs.mkdir(realParent);
+    if (!(await symlinkDirectory(realParent, linkedParent, ctx))) return;
+
+    await expect(withDirectoryLock(target, async () => "locked")).resolves.toBe(
+      "locked",
+    );
+  });
+
+  it("allows a macOS /var path alias without treating it as a link", async () => {
+    const root = await fixture();
+    const aliasedParent = path.join(root, "var", "tmp");
+    const canonicalParent = path.join(root, "private", "var", "tmp");
+    const aliasedTarget = path.join(aliasedParent, "workspace");
+    const canonicalTarget = path.join(canonicalParent, "workspace");
+    await fs.mkdir(aliasedTarget, { recursive: true });
+    await fs.mkdir(canonicalTarget, { recursive: true });
+    const realpath = fs.realpath.bind(fs);
+    vi.spyOn(fs, "realpath").mockImplementation(async (candidate) => {
+      const resolved = path.resolve(String(candidate));
+      if (resolved === aliasedParent) return canonicalParent;
+      if (resolved === aliasedTarget) return canonicalTarget;
+      return realpath(candidate);
+    });
+
+    await expect(
+      withDirectoryLock(aliasedTarget, async () => "locked"),
+    ).resolves.toBe("locked");
+  });
+
+  it("allows a Windows 8.3 alias for the target entry", async () => {
+    const root = await fixture();
+    const parent = path.join(root, "workspaces");
+    const shortTarget = path.join(parent, "WORKSP~1");
+    const longTarget = path.join(parent, "workspace");
+    await fs.mkdir(shortTarget, { recursive: true });
+    await fs.mkdir(longTarget, { recursive: true });
+    const realpath = fs.realpath.bind(fs);
+    vi.spyOn(fs, "realpath").mockImplementation(async (candidate) => {
+      if (path.resolve(String(candidate)) === shortTarget)
+        return realpath(longTarget);
+      return realpath(candidate);
+    });
+
+    await expect(
+      withDirectoryLock(shortTarget, async () => "locked"),
+    ).resolves.toBe("locked");
+  });
+
+  it("rejects a reparse point that reports itself as a real directory", async () => {
+    const root = await fixture();
+    const target = path.join(root, "workspace");
+    vi.spyOn(fs, "lstat").mockResolvedValue({
+      isDirectory: () => true,
+      isSymbolicLink: () => false,
+    } as Stats);
+    vi.spyOn(fs, "readlink").mockResolvedValue("reparse-target");
+    await expect(
+      canonicalRealDirectory(target, "Unsafe write directory"),
+    ).rejects.toThrow("Unsafe write directory");
+  });
+
+  it("rejects a canonical target outside its canonical parent", async () => {
+    const root = await fixture();
+    const target = path.join(root, "workspace");
+    const canonicalParent = path.join(root, "canonical-parent");
+    const escapedTarget = path.join(root, "escaped", "workspace");
+    vi.spyOn(fs, "lstat").mockResolvedValue({
+      isDirectory: () => true,
+      isSymbolicLink: () => false,
+    } as Stats);
+    vi.spyOn(fs, "readlink").mockRejectedValue(
+      Object.assign(new Error("not a link"), { code: "EINVAL" }),
+    );
+    vi.spyOn(fs, "realpath").mockImplementation(async (candidate) => {
+      const resolved = path.resolve(String(candidate));
+      if (resolved === path.dirname(target)) return canonicalParent;
+      if (resolved === target) return escapedTarget;
+      throw new Error(`unexpected realpath: ${resolved}`);
+    });
+    await expect(
+      canonicalRealDirectory(target, "Unsafe write directory"),
+    ).rejects.toThrow("Unsafe write directory");
+  });
+
   it("rejects a symlink write root", async (ctx) => {
     const root = await fixture();
     const linked = path.join(root, "link");
-    try {
-      await fs.symlink(
-        root,
-        linked,
-        process.platform === "win32" ? "junction" : "dir",
-      );
-    } catch (error) {
-      if (
-        process.platform === "win32" &&
-        (error as NodeJS.ErrnoException).code === "EPERM"
-      ) {
-        ctx.skip();
-        return;
-      }
-      throw error;
-    }
+    if (!(await symlinkDirectory(root, linked, ctx))) return;
     await expect(
       withDirectoryLock(linked, async () => undefined),
     ).rejects.toThrow("symbolic link");
